@@ -2,219 +2,224 @@
 
 import { useEffect, useState } from 'react';
 import {
-  Box, Typography, Button, TextField, Table, TableBody, TableCell, TableContainer,
-  TableHead, TableRow, Paper, IconButton, Chip, Dialog, DialogTitle, DialogContent,
-  DialogActions, MenuItem,
+  Box,
+  Typography,
+  Button,
+  TextField,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Paper,
+  IconButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  CircularProgress,
 } from '@mui/material';
-import { Add, Delete } from '@mui/icons-material';
+import { Add, Edit, Delete } from '@mui/icons-material';
+import { PettyCashItem, getPettyCash, addPettyCash, updatePettyCash, deletePettyCash } from "@/services/pettyCashService";
 
-interface PurchaseItem {
-  _id?: string;
-  supplier: string;
-  product: string;
-  quantity: number;
-  unitPrice: number;
-  total: number;
-  date: string;
-  paymentStatus: 'Paid' | 'Pending';
-  deliveryStatus: 'Delivered' | 'Pending';
-}
-
-export default function PurchasesPage() {
-  const [purchases, setPurchases] = useState<PurchaseItem[]>([]);
+export default function PettyCashPage() {
+  const [list, setList] = useState<PettyCashItem[]>([]);
+  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
-  const [newPurchase, setNewPurchase] = useState({
-    supplier: '',
-    product: '',
-    quantity: '',
-    unitPrice: '',
-    date: '',
-    paymentStatus: 'Pending',
-    deliveryStatus: 'Pending',
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<PettyCashItem | null>(null);
+
+  const [form, setForm] = useState<PettyCashItem>({
+    depositBy: '',
+    receivedBy: '',
+    amount: 0,
+    date: new Date().toISOString().slice(0, 10),
+    description: '',
   });
 
-  // ✅ Fetch purchases on load
+  const load = async () => {
+    setLoading(true);
+    try {
+      const data = await getPettyCash();
+      setList(data);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to load petty cash. See console.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    fetch('/api/purchases')
-      .then((res) => res.json())
-      .then((data) => setPurchases(data))
-      .catch((err) => console.error(err));
+    load();
   }, []);
 
-  const handleAddPurchase = () => setOpenDialog(true);
-
-  const handleCloseDialog = () => {
-    setOpenDialog(false);
-    setNewPurchase({
-      supplier: '',
-      product: '',
-      quantity: '',
-      unitPrice: '',
-      date: '',
-      paymentStatus: 'Pending',
-      deliveryStatus: 'Pending',
+  const handleOpenAdd = () => {
+    setEditing(null);
+    setForm({
+      depositBy: '',
+      receivedBy: '',
+      amount: 0,
+      date: new Date().toISOString().slice(0, 10),
+      description: '',
     });
+    setOpenDialog(true);
   };
 
-  // ✅ Add new purchase (POST)
-  const handleSavePurchase = async () => {
-    const { supplier, product, quantity, unitPrice, date } = newPurchase;
-    if (!supplier || !product || !quantity || !unitPrice || !date) {
-      alert('Please fill all fields');
+  const handleOpenEdit = (item: PettyCashItem) => {
+    setEditing(item);
+    setForm({
+      depositBy: item.depositBy,
+      receivedBy: item.receivedBy,
+      amount: item.amount,
+      date: item.date,
+      description: item.description || '',
+    });
+    setOpenDialog(true);
+  };
+
+  const handleSave = async () => {
+    if (!form.depositBy || !form.receivedBy || !form.date || !form.amount) {
+      alert('Please fill deposit by, received by, date and amount.');
       return;
     }
-
-    const res = await fetch('/api/purchases', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...newPurchase,
-        quantity: Number(quantity),
-        unitPrice: Number(unitPrice),
-      }),
-    });
-
-    const data = await res.json();
-    if (res.ok) {
-      setPurchases([...purchases, data]);
-      handleCloseDialog();
-    } else {
-      alert('Failed to save');
+    setSaving(true);
+    try {
+      if (editing && editing._id) {
+        const updated = await updatePettyCash(editing._id, form);
+        setList(list.map((p) => (p._id === updated._id ? updated : p)));
+      } else {
+        const created = await addPettyCash(form);
+        setList([created, ...list]);
+      }
+      setOpenDialog(false);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to save. See console.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  // ✅ Delete purchase (DELETE)
-  const handleDelete = async (id: string | undefined) => {
+  const handleDelete = async (id?: string) => {
     if (!id) return;
-    const res = await fetch(`/api/purchases/${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      setPurchases(purchases.filter((p) => p._id !== id));
+    if (!confirm('Delete this record?')) return;
+    try {
+      await deletePettyCash(id);
+      setList(list.filter((p) => p._id !== id));
+    } catch (err) {
+      console.error(err);
+      alert('Failed to delete. See console.');
     }
   };
 
-  // ✅ Safe filtering (no undefined crash)
-  const filteredPurchases = purchases.filter((p) => {
-    const supplier = p?.supplier?.toLowerCase() || '';
-    const product = p?.product?.toLowerCase() || '';
-    const searchText = search.toLowerCase();
-    return supplier.includes(searchText) || product.includes(searchText);
+  const filtered = list.filter((i) => {
+    const q = search.toLowerCase();
+    return (
+      i.depositBy?.toLowerCase().includes(q) ||
+      i.receivedBy?.toLowerCase().includes(q) ||
+      i.description?.toLowerCase().includes(q) ||
+      i.date?.toLowerCase().includes(q)
+    );
   });
 
   return (
     <Box sx={{ p: 3 }}>
       <Typography variant="h5" fontWeight="bold" gutterBottom>
-        Purchases Management
+        Petty Cash
       </Typography>
 
       <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
         <TextField
           size="small"
-          placeholder="Search by supplier or product..."
+          placeholder="Search..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          sx={{ width: '40%' }}
+          sx={{ width: '60%' }}
         />
-        <Button variant="contained" startIcon={<Add />} onClick={handleAddPurchase}>
-          Add Purchase
-        </Button>
+        <Box>
+          <Button variant="contained" startIcon={<Add />} onClick={handleOpenAdd}>
+            Add Entry
+          </Button>
+          <Button
+            sx={{ ml: 1 }}
+            variant="outlined"
+            onClick={load}
+            disabled={loading}
+          >
+            {loading ? <CircularProgress size={18} /> : 'Reload'}
+          </Button>
+        </Box>
       </Box>
 
       <TableContainer component={Paper}>
-        <Table>
+        <Table size="small">
           <TableHead sx={{ bgcolor: 'grey.200' }}>
             <TableRow>
               <TableCell>Date</TableCell>
-              <TableCell>Supplier</TableCell>
-              <TableCell>Product</TableCell>
-              <TableCell>Quantity</TableCell>
-              <TableCell>Unit Price</TableCell>
-              <TableCell>Total</TableCell>
-              <TableCell>Payment</TableCell>
-              <TableCell>Delivery</TableCell>
+              <TableCell>Deposit By</TableCell>
+              <TableCell>Received By</TableCell>
+              <TableCell align="right">Amount</TableCell>
+              <TableCell>Description</TableCell>
               <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {filteredPurchases.length > 0 ? (
-              filteredPurchases.map((purchase) => (
-                <TableRow key={purchase._id}>
-                  <TableCell>{purchase.date}</TableCell>
-                  <TableCell>{purchase.supplier}</TableCell>
-                  <TableCell>{purchase.product}</TableCell>
-                  <TableCell>{purchase.quantity}</TableCell>
-                  <TableCell>{purchase.unitPrice}</TableCell>
-                  <TableCell>{purchase.total}</TableCell>
-                  <TableCell>
-                    <Chip
-                      label={purchase.paymentStatus}
-                      color={purchase.paymentStatus === 'Paid' ? 'success' : 'warning'}
-                      size="small"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={purchase.deliveryStatus}
-                      color={purchase.deliveryStatus === 'Delivered' ? 'success' : 'info'}
-                      size="small"
-                    />
-                  </TableCell>
+            {filtered.length === 0 && !loading ? (
+              <TableRow>
+                <TableCell colSpan={6} align="center">
+                  No records found
+                </TableCell>
+              </TableRow>
+            ) : (
+              filtered.map((item) => (
+                <TableRow key={item._id}>
+                  <TableCell>{item.date}</TableCell>
+                  <TableCell>{item.depositBy}</TableCell>
+                  <TableCell>{item.receivedBy}</TableCell>
+                  <TableCell align="right">Rs. {item.amount.toLocaleString()}</TableCell>
+                  <TableCell>{item.description}</TableCell>
                   <TableCell align="right">
-                    <IconButton color="error" onClick={() => handleDelete(purchase._id)}>
+                    <IconButton color="primary" onClick={() => handleOpenEdit(item)} size="small">
+                      <Edit />
+                    </IconButton>
+                    <IconButton color="error" onClick={() => handleDelete(item._id)} size="small">
                       <Delete />
                     </IconButton>
                   </TableCell>
                 </TableRow>
               ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={9} align="center">
-                  No purchases found
-                </TableCell>
-              </TableRow>
             )}
           </TableBody>
         </Table>
       </TableContainer>
 
-      {/* ➕ Add Purchase Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog}>
-        <DialogTitle>Add New Purchase</DialogTitle>
+      <Dialog open={openDialog} onClose={() => setOpenDialog(false)} fullWidth maxWidth="sm">
+        <DialogTitle>{editing ? 'Edit Entry' : 'Add Entry'}</DialogTitle>
         <DialogContent>
           <TextField
             fullWidth
-            label="Supplier Name"
+            label="Deposit By"
             margin="dense"
-            value={newPurchase.supplier}
-            onChange={(e) => setNewPurchase({ ...newPurchase, supplier: e.target.value })}
+            value={form.depositBy}
+            onChange={(e) => setForm({ ...form, depositBy: e.target.value })}
           />
           <TextField
             fullWidth
-            select
-            label="Product"
+            label="Received By"
             margin="dense"
-            value={newPurchase.product}
-            onChange={(e) => setNewPurchase({ ...newPurchase, product: e.target.value })}
-          >
-            <MenuItem value="Karate Suit (L)">Karate Suit (L)</MenuItem>
-            <MenuItem value="Red Belt">Red Belt</MenuItem>
-            <MenuItem value="White Cloth Roll">White Cloth Roll</MenuItem>
-          </TextField>
-          <TextField
-            fullWidth
-            label="Quantity"
-            type="number"
-            margin="dense"
-            value={newPurchase.quantity}
-            onChange={(e) => setNewPurchase({ ...newPurchase, quantity: e.target.value })}
+            value={form.receivedBy}
+            onChange={(e) => setForm({ ...form, receivedBy: e.target.value })}
           />
           <TextField
             fullWidth
-            label="Unit Price"
+            label="Amount"
             type="number"
             margin="dense"
-            value={newPurchase.unitPrice}
-            onChange={(e) => setNewPurchase({ ...newPurchase, unitPrice: e.target.value })}
+            value={form.amount}
+            onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })}
           />
           <TextField
             fullWidth
@@ -222,36 +227,25 @@ export default function PurchasesPage() {
             type="date"
             margin="dense"
             InputLabelProps={{ shrink: true }}
-            value={newPurchase.date}
-            onChange={(e) => setNewPurchase({ ...newPurchase, date: e.target.value })}
+            value={form.date}
+            onChange={(e) => setForm({ ...form, date: e.target.value })}
           />
           <TextField
             fullWidth
-            select
-            label="Payment Status"
+            label="Description"
             margin="dense"
-            value={newPurchase.paymentStatus}
-            onChange={(e) => setNewPurchase({ ...newPurchase, paymentStatus: e.target.value })}
-          >
-            <MenuItem value="Paid">Paid</MenuItem>
-            <MenuItem value="Pending">Pending</MenuItem>
-          </TextField>
-          <TextField
-            fullWidth
-            select
-            label="Delivery Status"
-            margin="dense"
-            value={newPurchase.deliveryStatus}
-            onChange={(e) => setNewPurchase({ ...newPurchase, deliveryStatus: e.target.value })}
-          >
-            <MenuItem value="Delivered">Delivered</MenuItem>
-            <MenuItem value="Pending">Pending</MenuItem>
-          </TextField>
+            multiline
+            rows={3}
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+          />
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleCloseDialog}>Cancel</Button>
-          <Button variant="contained" onClick={handleSavePurchase}>
-            Save
+          <Button onClick={() => setOpenDialog(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="contained" onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving...' : editing ? 'Update' : 'Save'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -22,25 +22,13 @@ import {
   MenuItem,
 } from '@mui/material';
 import { Add, Edit, Delete } from '@mui/icons-material';
-
-interface SaleItem {
-  _id?: string; // MongoDB ID
-  customer: string;
-  product: string;
-  quantity: number;
-  unitPrice: number;
-  total: number;
-  paymentStatus: 'Paid' | 'Pending';
-  shipmentStatus: 'Shipped' | 'Pending';
-  date: string;
-}
+import { SaleItem, getSales, addSale, updateSale, deleteSale } from "@/services/saleService";
 
 export default function SalesPage() {
   const [sales, setSales] = useState<SaleItem[]>([]);
   const [search, setSearch] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
   const [editingSale, setEditingSale] = useState<SaleItem | null>(null);
-
   const [newSale, setNewSale] = useState({
     customer: '',
     product: '',
@@ -51,16 +39,19 @@ export default function SalesPage() {
     date: '',
   });
 
-  // Fetch sales from backend
-  const fetchSales = async () => {
-    const res = await fetch('/api/sales');
-    const data = await res.json();
-    setSales(data);
-  };
-
+  // Fetch sales on load
   useEffect(() => {
     fetchSales();
   }, []);
+
+  const fetchSales = async () => {
+    try {
+      const data = await getSales();
+      setSales(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const handleAddSale = () => {
     setEditingSale(null);
@@ -95,15 +86,9 @@ export default function SalesPage() {
     setOpenDialog(true);
   };
 
-  const handleDelete = async (id?: string) => {
-    if (!id) return;
-    await fetch(`/api/sales/${id}`, { method: 'DELETE' });
-    setSales(sales.filter((s) => s._id !== id));
-  };
-
   const handleSaveSale = async () => {
     if (!newSale.customer || !newSale.product || !newSale.quantity || !newSale.unitPrice || !newSale.date) {
-      alert('Please fill all fields');
+      alert("Please fill all fields");
       return;
     }
 
@@ -122,30 +107,32 @@ export default function SalesPage() {
       date: newSale.date,
     };
 
-    if (editingSale && editingSale._id) {
-      // Update sale
-      const res = await fetch(`/api/sales/${editingSale._id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(saleData),
-      });
-      const updated = await res.json();
-      setSales(sales.map((s) => (s._id === updated._id ? updated : s)));
-    } else {
-      // Add new sale
-      const res = await fetch('/api/sales', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(saleData),
-      });
-      const created = await res.json();
-      setSales([...sales, created]);
+    try {
+      if (editingSale && editingSale._id) {
+        const updated = await updateSale(editingSale._id, saleData);
+        setSales(sales.map((s) => (s._id === updated._id ? updated : s)));
+      } else {
+        const created = await addSale(saleData);
+        setSales([...sales, created]);
+      }
+      handleCloseDialog();
+    } catch (err) {
+      alert("Failed to save sale");
+      console.error(err);
     }
-
-    handleCloseDialog();
   };
 
-  // Safe filter to avoid undefined
+  const handleDelete = async (id?: string) => {
+    if (!id) return;
+    try {
+      await deleteSale(id);
+      setSales(sales.filter((s) => s._id !== id));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Safe filtering
   const filteredSales = sales.filter(
     (sale) =>
       sale.customer?.toLowerCase().includes(search.toLowerCase()) ||

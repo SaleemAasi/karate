@@ -24,36 +24,27 @@ import {
   MenuItem,
 } from '@mui/material';
 import { Add, Edit, Delete } from '@mui/icons-material';
-
-interface InventoryItem {
-  _id?: string;
-  type: 'raw' | 'finished';
-  name: string;
-  category: string;
-  quantity: number;
-  pricePerUnit: number;
-  status?: 'low' | 'ok';
-}
+import { InventoryItem, getInventory, addInventory, deleteInventory } from '@/services/inventoryService';
 
 export default function InventoryPage() {
   const [tab, setTab] = useState(0);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [search, setSearch] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
-  const [newItem, setNewItem] = useState<InventoryItem>({
-    type: 'raw',
+
+  const [newItem, setNewItem] = useState({
+    type: 'raw',                 // required
     name: '',
-    category: 'Raw Material',
+    category: 'Raw Material',    // required
     quantity: 0,
-    pricePerUnit: 0,
-    status: 'ok',
+    pricePerUnit: 0,             // required
+    status: 'ok',                // default
   });
 
-  
+  // Fetch inventory items
   const fetchItems = async () => {
     try {
-      const res = await fetch('/api/inventory');
-      const data = await res.json();
+      const data = await getInventory();
       setItems(data);
     } catch (error) {
       console.error('Error fetching inventory:', error);
@@ -63,49 +54,38 @@ export default function InventoryPage() {
   useEffect(() => {
     fetchItems();
   }, []);
-  
 
-  // ➕ Add new item
+  // Add new inventory item
   const handleSave = async () => {
     try {
-      const res = await fetch('/api/inventory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newItem),
+      const createdItem = await addInventory(newItem);
+      setItems((prev) => [...prev, createdItem]);
+      setOpenDialog(false);
+      setNewItem({
+        type: 'raw',
+        name: '',
+        category: 'Raw Material',
+        quantity: 0,
+        pricePerUnit: 0,
+        status: 'ok',
       });
-
-      if (res.ok) {
-        const createdItem = await res.json();
-        setItems((prev) => [...prev, createdItem]);
-        setOpenDialog(false);
-        setNewItem({
-          type: 'raw',
-          name: '',
-          category: 'Raw Material',
-          quantity: 0,
-          pricePerUnit: 0,
-          status: 'ok',
-        });
-      }
     } catch (error) {
       console.error('Error saving item:', error);
     }
   };
 
-  // ❌ Delete item (only local for now)
- const handleDelete = async (id?: string) => {
-  if (!id) return;
-  try {
-    const res = await fetch(`/api/inventory/${id}`, { method: "DELETE" });
-    if (res.ok) {
+  // Delete inventory item
+  const handleDelete = async (id?: string) => {
+    if (!id) return;
+    try {
+      await deleteInventory(id);
       setItems(items.filter((item) => item._id !== id));
+    } catch (error) {
+      console.error('Error deleting item:', error);
     }
-  } catch (error) {
-    console.error("Error deleting item:", error);
-  }
-};
+  };
 
-
+  // Filter items by tab and search
   const filteredItems = items.filter(
     (item) =>
       (tab === 0 ||
@@ -141,12 +121,13 @@ export default function InventoryPage() {
         </Button>
       </Box>
 
-      {/* Table */}
+      {/* Inventory Table */}
       <TableContainer component={Paper}>
         <Table>
           <TableHead sx={{ bgcolor: 'grey.200' }}>
             <TableRow>
               <TableCell>Name</TableCell>
+              <TableCell>Type</TableCell>
               <TableCell>Category</TableCell>
               <TableCell>Quantity</TableCell>
               <TableCell>Price per Unit</TableCell>
@@ -159,6 +140,7 @@ export default function InventoryPage() {
               filteredItems.map((item) => (
                 <TableRow key={item._id}>
                   <TableCell>{item.name}</TableCell>
+                  <TableCell>{item.type}</TableCell>
                   <TableCell>{item.category}</TableCell>
                   <TableCell>{item.quantity}</TableCell>
                   <TableCell>{item.pricePerUnit}</TableCell>
@@ -181,7 +163,7 @@ export default function InventoryPage() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={6} align="center">
+                <TableCell colSpan={7} align="center">
                   No items found
                 </TableCell>
               </TableRow>
@@ -190,7 +172,7 @@ export default function InventoryPage() {
         </Table>
       </TableContainer>
 
-      {/* Dialog for Add Stock */}
+      {/* Dialog to Add Stock */}
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)}>
         <DialogTitle>Add New Stock</DialogTitle>
         <DialogContent>
@@ -204,6 +186,17 @@ export default function InventoryPage() {
           <TextField
             fullWidth
             select
+            label="Type"
+            margin="dense"
+            value={newItem.type}
+            onChange={(e) => setNewItem({ ...newItem, type: e.target.value as 'raw' | 'finished' })}
+          >
+            <MenuItem value="raw">Raw</MenuItem>
+            <MenuItem value="finished">Finished</MenuItem>
+          </TextField>
+          <TextField
+            fullWidth
+            select
             label="Category"
             margin="dense"
             value={newItem.category}
@@ -214,16 +207,16 @@ export default function InventoryPage() {
           </TextField>
           <TextField
             fullWidth
-            label="Quantity"
             type="number"
+            label="Quantity"
             margin="dense"
             value={newItem.quantity}
             onChange={(e) => setNewItem({ ...newItem, quantity: Number(e.target.value) })}
           />
           <TextField
             fullWidth
-            label="Price per Unit"
             type="number"
+            label="Price per Unit"
             margin="dense"
             value={newItem.pricePerUnit}
             onChange={(e) => setNewItem({ ...newItem, pricePerUnit: Number(e.target.value) })}
