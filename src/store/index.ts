@@ -1,18 +1,20 @@
 'use client';
 import { configureStore } from '@reduxjs/toolkit';
 import authReducer from './slices/authSlice';
-import userReducer from './slices/userSlice';  // 👈 import it
-import inventoryReducer from "./slices/inventorySlice";
+import userReducer from './slices/userSlice';
+import inventoryReducer from './slices/inventorySlice';
 import purchasesReducer from './slices/purchaseSlice';
-import saleReducer from "./slices/saleSlice";
+import saleReducer from './slices/saleSlice';
+import pettyCashReducer from './slices/pettyCashSlice'; // 👈 added
+
 export const store = configureStore({
   reducer: {
     auth: authReducer,
-    users: userReducer, 
+    users: userReducer,
     inventory: inventoryReducer,
-        purchases: purchasesReducer,
-            sales: saleReducer,
-
+    purchases: purchasesReducer,
+    sales: saleReducer,
+    pettyCash: pettyCashReducer, // 👈 added
   },
 });
 

@@ -6,7 +6,7 @@ import { Provider, useDispatch } from "react-redux";
 import { store } from "@/store";
 import { setCredentials, logout } from "@/store/slices/authSlice";
 import {jwtDecode} from "jwt-decode";
-import { error } from "console";
+
 
 function InitAuth() {
   const dispatch = useDispatch();

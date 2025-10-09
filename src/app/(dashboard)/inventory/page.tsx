@@ -49,7 +49,7 @@ export default function InventoryPage() {
     status: 'ok',
   });
 
-  // 🧩 Fetch inventory from backend
+  
   const fetchItems = async () => {
     try {
       const res = await fetch('/api/inventory');
@@ -63,6 +63,7 @@ export default function InventoryPage() {
   useEffect(() => {
     fetchItems();
   }, []);
+  
 
   // ➕ Add new item
   const handleSave = async () => {
@@ -92,10 +93,18 @@ export default function InventoryPage() {
   };
 
   // ❌ Delete item (only local for now)
-  const handleDelete = (id?: string) => {
-    if (!id) return;
-    setItems(items.filter((item) => item._id !== id));
-  };
+ const handleDelete = async (id?: string) => {
+  if (!id) return;
+  try {
+    const res = await fetch(`/api/inventory/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setItems(items.filter((item) => item._id !== id));
+    }
+  } catch (error) {
+    console.error("Error deleting item:", error);
+  }
+};
+
 
   const filteredItems = items.filter(
     (item) =>

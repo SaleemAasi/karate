@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { connectDB } from "@/lib/db";
+import  connectDB  from "@/lib/db";
 import Inventory from "@/models/Inventory";
 
 export async function GET(_: Request, { params }: { params: { id: string } }) {
@@ -21,3 +21,4 @@ export async function DELETE(_: Request, { params }: { params: { id: string } })
   await Inventory.findByIdAndDelete(params.id);
   return NextResponse.json({ message: "Item deleted" });
 }
+
